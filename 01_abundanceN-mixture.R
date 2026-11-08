@@ -1,12 +1,12 @@
 ## ---------------------------
 ##
-## Script name: 05_N-mixture.R 
+## Script name: 01_abundanceN-mixture.R 
 ##
-## Purpose of script: N-mixture models of abundance in R
+## Purpose of script: GLM and N-mixture models of abundance in R
 ##
 ## Author: James Paterson
 ##
-## Date Created: 2026-02-23
+## Date Created: 2026-11-08
 ##
 ## 
 ## Email: j_paterson@ducks.ca
