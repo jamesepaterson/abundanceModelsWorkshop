@@ -8,9 +8,6 @@
 ##
 ## Date Created: 2026-11-08
 ##
-## 
-## Email: j_paterson@ducks.ca
-##
 ## ---------------------------
 
 # Outline
@@ -28,26 +25,38 @@ library(ggplot2) # plotting
 # Here, our data represent the same sites for occupancy models, but with counts at 50 sites (vs occupancy at 100 sites)
 
 # Load covariate data (re-using data from single-season occupancy data)
-effort <- read.csv("data/single_effort.csv",
+survey_effort <- read.csv("data/p_rainbowicus_survey_effort.csv",
                           # First variable ("X") has row.names but not data
-                          row.names = "X")[1:50,]
-site_cov <- read.csv("data/single_site_cov.csv",
+                          row.names = "X")
+site_cov <- read.csv("data/p_rainbowicus_site_cov.csv",
                             # First variable ("X") has row.names but not data
-                            row.names = "X") [1:50,]
+                            row.names = "X")
 
 # Read csv of count detection history (50 sites, 3 visits)
-y <- read.csv("data/nmixture_counts.csv",
+y <- read.csv("data/p_rainbowicus_observed_counts.csv",
               # First variable ("X") has row.names but not data
               row.names = "X")
 
 head(y)
+
+# 2. Fit Generalized Linear Model (GLM) -----------------------------------
+
+# Re-arrange data (every count as one row)
+glm_count_data <- data.frame(count = y,
+                             )
+
+
+# Need to account for repeat observations at a site
+
+count_glm <- glm(count ~ crop_prop + wetland_prop + (1|site),
+                 data = glm_count_data)
 
 ##### 2. Fit N-mixture models -------------------------------------------------
 
 # Setup unmarked frame
 nmixture_unmarkedFrame <- unmarkedFramePCount(y = y,
                                               siteCovs = site_cov,
-                                              obsCovs  = list(effort = effort))
+                                              obsCovs  = list(survey_effort = survey_effort))
 
 # Summary of data
 summary(nmixture_unmarkedFrame)
