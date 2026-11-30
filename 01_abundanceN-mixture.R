@@ -15,12 +15,16 @@
 # 2. Fit N-mixture models
 # 3. Goodness-of-fit tests for N-mixture models
 
+
+##### 1. Load libraries and data ---------------------------------------------------------------
+
 # Load libraries
+library(dplyr) # data organization
 library(unmarked) # occupancy models
 library(AICcmodavg) # Goodness-of-fit tests
+library(lme4) # GLMM
+library(DHARMa) # GLMM diagnostics
 library(ggplot2) # plotting
-
-##### 1. Load data ---------------------------------------------------------------
 
 # Here, our data represent the same sites for occupancy models, but with counts at 50 sites (vs occupancy at 100 sites)
 
@@ -41,15 +45,40 @@ head(y)
 
 # 2. Fit Generalized Linear Model (GLM) -----------------------------------
 
-# Re-arrange data (every count as one row)
-glm_count_data <- data.frame(count = y,
-                             )
-
+# Re-arrange data to long-form (every count as one row) with all covariates for GLMM
+count_long_data <- y |>
+  mutate(site = 1:nrow(y)) |>
+  pivot_longer(cols = V1:V3,
+               names_to = "survey",
+               values_to = "count") |>
+  mutate(survey = case_when(
+    survey == "V1" ~ 1,
+    survey == "V2" ~ 2 ,
+    survey == "V3" ~ 3
+  )
+  ) |>
+  left_join(site_cov,
+            by = "site")
 
 # Need to account for repeat observations at a site
 
-count_glm <- glm(count ~ crop_prop + wetland_prop + (1|site),
-                 data = glm_count_data)
+count_glmer <- glmer(count ~ crop_prop + wetland_prop + (1|site),
+                 family = "poisson",
+                 data = count_long_data,
+                 control = glmerControl(optimizer = "bobyqa", 
+                                        optCtrl = list(maxfun = 2e5)))
+
+# DHaRMA check of residuals
+count_glmer_sim_resid <- simulateResiduals(count_glmer)
+
+# Plot
+plot(count_glmer_sim_resid)
+
+# Test for overdispersion (not overdispersed)
+testDispersion(count_glmer)
+
+# Model summary
+summary(count_glmer)
 
 ##### 2. Fit N-mixture models -------------------------------------------------
 
@@ -84,8 +113,8 @@ predict(nmixture_m1,
         newdata = data.frame(effort = 0))
 
 # Fit model with covariates
-nmixture_m2 <- pcount(~ effort # First formula is detection
-                      ~ forest + agri, # Second formula is state (i.e., abundance). No "," separating the formulas
+nmixture_m2 <- pcount(~ survey_effort # First formula is detection
+                      ~ wetland_prop + crop_prop, # Second formula is state (i.e., abundance). No "," separating the formulas
                       K = 100, # Upper indect integration; higher = slower but should be higher than maximum observed count
                       data = nmixture_unmarkedFrame) # data is an unmarkedFramePCount object (not a dataframe)
 
@@ -99,62 +128,63 @@ coef(nmixture_m2, type = "det")    # detection
 # Predicted abundance (at average covariate levels) with 95% confidence interval
 predict(nmixture_m2, 
         type = "state", 
-        newdata = data.frame(forest = 0, agri = 0))
+        newdata = data.frame(wetland_prop = mean(site_cov$wetland_prop), 
+                             crop_prop = mean(site_cov$crop_prop)))
 
 # Predicted detection probability (at average covariate levels) with 95% confidence interval
 predict(nmixture_m2, 
         type = "det", 
-        newdata = data.frame(effort = 0))
+        newdata = data.frame(survey_effort = mean(as.matrix(survey_effort))))
 
-# Predict abundance across a range of forest 
-forest_newdata <- data.frame(forest = seq(min(site_cov$forest), 
-                                  max(site_cov$forest), 
+# Predict abundance across a range of wetland_prop
+wetland_newdata <- data.frame(wetland_prop = seq(min(site_cov$wetland_prop), 
+                                  max(site_cov$wetland_prop), 
                                   length = 100),
-                     agri = 0)
-forest_predictions <- forest_newdata |>
+                     crop_prop = 0)
+wetland_predictions <- wetland_newdata |>
   cbind(predict(nmixture_m2, 
                 type = "state", 
-                newdata = forest_newdata))
+                newdata = wetland_newdata))
 
 # Plot effect and uncertainty
-ggplot(data = forest_predictions, aes(x = forest, y = Predicted)) +
+ggplot(data = wetland_predictions, aes(x = wetland_prop, y = Predicted)) +
   geom_ribbon(aes(ymin = lower, ymax = upper), fill = "lightgray", alpha = 0.5) +
   stat_smooth(col = "black", method = "loess", formula = 'y ~ x', se = FALSE) +
-  labs(x = "Forest (scaled)", y = "Predicted abundance per site") +
+  labs(x = "Wetland (proportion)", y = "Predicted abundance per site") +
   theme_classic()
 
 # Predict abundance across a range of agri 
-agri_newdata <- data.frame(agri = seq(min(site_cov$agri), 
-                                              max(site_cov$agri), 
+crop_newdata <- data.frame(crop_prop = seq(min(site_cov$crop_prop), 
+                                              max(site_cov$crop_prop), 
                                               length = 100),
-                                 forest = 0)
-agri_predictions <- agri_newdata |>
+                                 wetland_prop = 0)
+crop_predictions <- crop_newdata |>
   cbind(predict(nmixture_m2, 
                 type = "state", 
-                newdata = agri_newdata))
+                newdata = crop_newdata))
 
 # Plot effect and uncertainty
-ggplot(data = agri_predictions, aes(x = agri, y = Predicted)) +
+ggplot(data = crop_predictions, aes(x = crop_prop, y = Predicted)) +
   geom_ribbon(aes(ymin = lower, ymax = upper), fill = "lightgray", alpha = 0.5) +
   stat_smooth(col = "black", method = "loess", formula = 'y ~ x') +
-  labs(x = "Agriculture (scaled)", y = "Predicted abundance per site") +
+  labs(x = "Crop (proportion)", y = "Predicted abundance per site") +
   theme_classic()
 
 # Predict effort effect on detection probability across a range
-effort_newdata <- data.frame(effort = seq(min(effort), 
-                                          max(effort), 
+survey_effort_newdata <- data.frame(survey_effort = seq(min(survey_effort), 
+                                          max(survey_effort), 
                                           length = 100))
-effort_predictions <- effort_newdata |>
+survey_effort_predictions <- survey_effort_newdata |>
   cbind(predict(nmixture_m2, 
                 type = "det", 
-                newdata = effort_newdata))
+                newdata = survey_effort_newdata))
 
 # Plot effect and uncertainty
-ggplot(data = effort_predictions, aes(x = effort, y = Predicted)) +
+ggplot(data = survey_effort_predictions, aes(x = survey_effort, y = Predicted)) +
   geom_ribbon(aes(ymin = lower, ymax = upper), fill = "lightgray", alpha = 0.5) +
   stat_smooth(col = "black", method = "loess", formula = 'y ~ x') +
   scale_y_continuous(limits = c(0, 1.0), breaks = seq(from = 0 , to = 1.0, by = 0.25)) +
-  labs(x = "Effort (scaled)", y = "Predicted detection probability") +
+  labs(x = "Survey Effort", y = "Predicted detection probability") +
   theme_classic()
 
 ##### 3. Goodness of Fit Tests for N-Mixture Models ---------------------------------------------------
@@ -176,7 +206,7 @@ print(m1_Nmix_gof_boot)
 m2_Nmix_gof_boot <- Nmix.gof.test(nmixture_m2,
                                   # Demonstrate with small number of sims, 
                                   # but then change to large number (e.g. 1000)
-                                  nsim = 100)
+                                  nsim = 500)
 
 # View results
 print(m2_Nmix_gof_boot)

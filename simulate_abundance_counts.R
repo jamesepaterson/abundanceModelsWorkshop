@@ -41,8 +41,8 @@ write.csv(survey_effort, "data/p_rainbowicus_survey_effort.csv")
 # Setup a site covariate dataframe (one row per site, one column per variable)
 site_cov <- data.frame(site = 1:n_sites,
                        wetland_prop = rnorm(n_sites,
-                                            mean = 0.15,
-                                            sd = 0.05),
+                                            mean = 0.25,
+                                            sd = 0.1),
                        crop_prop = rnorm(n_sites,
                                          mean = 0.5,
                                          sd = 0.15))
@@ -51,15 +51,15 @@ site_cov <- data.frame(site = 1:n_sites,
 write.csv(site_cov, "data/p_rainbowicus_site_cov.csv")
 
 # Parameters for abundance sub-model
-beta0 <- log(3.5) # Intercept
-beta1_wetland <- 0.2   # effect of forest
-beta2_crop <- -0.08 # effect of agri
+beta0 <- log(8) # Intercept
+beta1_wetland <- 2.5   # effect of forest
+beta2_crop <- -2 # effect of agri
 
 # lambda = log-link abundance. I've added some random noise.
 lambda <- exp(beta0 + (beta1_wetland*site_cov$wetland_prop) + 
                 (beta2_crop*site_cov$crop_prop) + 
                 rnorm(length(site_cov$crop_prop), 
-                      mean = 0, sd = 0.6))
+                      mean = 0, sd = 0.3))
 
 # Latent state (true abundance)
 set.seed(2468)
