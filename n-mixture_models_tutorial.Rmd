@@ -2,16 +2,40 @@
 title: "Modelling wildlife abundance with N-mixture models"
 author: "James E Paterson"
 date: "2026-11-30"
-output: html_document
+output: 
+  prettydoc::html_pretty:
+    theme: leonids
+    highlight: vignette
+    includes:
+      after_body: footer.html
 ---
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 ```
+![](/Users/jamespaterson/Dropbox/Teaching/BlogWebsite/Figures/bioacousticIndices_cover.png){ width=100%}
 
-intro blurb....
+"How many are there?" is an important but challenging question for ecologists, conservation scientists, and wildlife managers. N-mixture models are a great solution to help answer that question when we have counts of unmarked individuals (e.g., "How many turtles did you see on a 1 hr canoe survey?" or "How many birds did you count during the point count?"). They include a sub-model for detection probability and a sub-model for abundance.
 
-Let's get started.
+In this tutorial, I cover an introduction to N-mixture models for wildlife abundance using the `unmarked` package. We will:
+
+* Fit N-mixture models with covariates in the biological and observation process sub-models.
+* Examine diagnostics and goodness-of-fit tests.
+* Predict how abundance differs between sites and with covariates.
+
+Let's get started!
+
+## Counting stuff 
+
+Estimating abundance and sources of variation is an important part of understanding wildlife populations, but many species are notoriously difficult to get robust estimates of abundance. When you go survey for a species, the probability of detecting it (when present) is less than 1, which adds uncertainty to how many individuals there are, and which sites have more of them. So, methods that account for imperfect detection are useful for addressing this practical challenge.
+
+To estimate abundance, I generally think of three approaches:
+
+1. Mark-recapture: Methods that mark individuals or cohorts of individuals to estimate demographic parameters, including abundance. If you want some resources on estimating abundance with mark-recapture data, check out my [Mark-recapture Workshop Git-hub Repo](https://github.com/jamesepaterson/markrecaptureworkshop), and [tutorials](https://jamesepaterson.weebly.com/blog) 
+2. Methods that use counts to model abundance, while accounting for imperfect detection, such as N-mixture models.
+3. Methods that use counts or some other indices (NEED TO THINK THIS ONE THROUGH MORE).
+
+
 
 ```{r loadlibrariesdata}
 # Load libraries
@@ -83,14 +107,14 @@ summary(count_glmer)
 
 ## N-Mixture Models
 
-For modeling abundance (counts of things), N-mixture models are a useful tool to test predictions of what drives variation in abundance while accounting for imperfect detection. They are hierarchical models with sub-models for:
+For modelling abundance (counts of things), N-mixture models are a useful tool to test predictions of what drives variation in abundance while accounting for imperfect detection. They are hierarchical models with sub-models for:
 
 * The biological process describing the counts. This is essentially a linear model with a log-link, where we can include predictors that affect counts
 * The observation process describing detection probability, which is a linear model with a logit link.
 
-If you're familiar with occupancy models, you can consider N-mixture models as 'cousins' where the biological process models not just the probability a species is at a site, but how many individuals there are.
+If you're familiar with occupancy models, you can consider N-mixture models as 'cousins' where the biological process models how many individuals there are insteaf of the occupancy probability. Similar to occupancy models, the data use repeat 'visits' to a site where we assume the latent state (true count) does not change. In a future post, we'll show how we can relax this assumption and consider open populations.
 
-We will fit N-mixture models with the `unmarked` package and start with an intercept-only model where abundance is the same at each site and detection probability is the same at all surveys.
+We will fit N-mixture models with the `unmarked` package and start with an intercept-only model where abundance is the same at each site and detection probability is the same at all surveys. The `unmarked` package uses unmarkedFrame objects to organize the input data, including our repeat count data, site covsariates, and information on survey covariates.
 
 ```{r fitnmixturemodels}
 # Setup unmarked frame
@@ -101,6 +125,7 @@ nmixture_unmarkedFrame <- unmarkedFramePCount(y = y,
 # Summary of data
 summary(nmixture_unmarkedFrame)
 
+# Fit intercept only model
 nmixture_m1 <- pcount(~ 1 # First formula is detection
                       ~ 1, # Second formula is state (i.e., abundance). No "," separating the formulas
                       K = 100, # Upper index of integration; higher = slower but should be higher than maximum observed count
@@ -243,6 +268,7 @@ Modelling abundance of species is challening, but N-mixture models are practical
 
 ## References
 
+[bioacousticsWorkshop Github repo](https://github.com/jamesepaterson/bioacousticsWorkshop)
 
 
 
