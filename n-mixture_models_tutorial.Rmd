@@ -13,12 +13,13 @@ output:
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 ```
-![](/Users/jamespaterson/Dropbox/Teaching/BlogWebsite/Figures/bioacousticIndices_cover.png){ width=100%}
+![](/Users/jamespaterson/Dropbox/Teaching/BlogWebsite/Figures/abundanceN-mixtureCover.png){ width=100%}
 
-"How many are there?" is an important but challenging question for ecologists, conservation scientists, and wildlife managers. N-mixture models are a great solution to help answer that question when we have counts of unmarked individuals (e.g., "How many turtles did you see on a 1 hr canoe survey?" or "How many birds did you count during the point count?"). They include a sub-model for detection probability and a sub-model for abundance.
+"How many are there?" is an important but challenging question for ecologists, conservation scientists, and wildlife managers. N-mixture models are a great solution to help answer that question when we have counts of unmarked individuals (e.g., "How many turtles did you see on a 1 hr canoe survey?", "How many toads did you count in a pond with a spotlight?", or "How many birds did you tally during the point count?").
 
 In this tutorial, I cover an introduction to N-mixture models for wildlife abundance using the `unmarked` package. We will:
 
+* Describe how they work.
 * Fit N-mixture models with covariates in the biological and observation process sub-models.
 * Examine diagnostics and goodness-of-fit tests.
 * Predict how abundance differs between sites and with covariates.
@@ -27,94 +28,73 @@ Let's get started!
 
 ## Counting stuff 
 
-Estimating abundance and sources of variation is an important part of understanding wildlife populations, but many species are notoriously difficult to get robust estimates of abundance. When you go survey for a species, the probability of detecting it (when present) is less than 1, which adds uncertainty to how many individuals there are, and which sites have more of them. So, methods that account for imperfect detection are useful for addressing this practical challenge.
+Estimating abundance is an important part of understanding wildlife populations, but many species are notoriously difficult to count. When you go survey for a species, the probability of detecting an individual (when present) is less than 1, which adds uncertainty to how many individuals there are, and which sites have more of them. So, methods that account for imperfect detection are useful for addressing this practical challenge.
 
-To estimate abundance, I generally think of three approaches:
+To estimate abundance, we can use several approaches, such as:
 
-1. Mark-recapture: Methods that mark individuals or cohorts of individuals to estimate demographic parameters, including abundance. If you want some resources on estimating abundance with mark-recapture data, check out my [Mark-recapture Workshop Git-hub Repo](https://github.com/jamesepaterson/markrecaptureworkshop), and [tutorials](https://jamesepaterson.weebly.com/blog) 
-2. Methods that use counts to model abundance, while accounting for imperfect detection, such as N-mixture models.
-3. Methods that use counts or some other indices (NEED TO THINK THIS ONE THROUGH MORE).
+1. Mark-recapture: Methods that mark individuals or cohorts of individuals to estimate demographic parameters, including abundance. If you want some resources on estimating abundance with mark-recapture data, check out my [Mark-recapture Workshop Git-hub Repo](https://github.com/jamesepaterson/markrecaptureworkshop), and associated [tutorials](https://jamesepaterson.weebly.com/blog) 
+2. Methods that use counts to model abundance without knowing the identity of each individual. These methods might account for imperfect detection, such as N-mixture models, or they might not, such as generalized linear models. Other approaches may use counts and account for imperfect detection in another framework, such as tree-based models, which I'll cover another time.
 
+To get started, we'll load data from 50 sites each surveyed 3 times. The data are in three files that include:
 
+* count data that describes our response variable (number of animals observed) at each site and survey.
+* a survey covariate describing survey effort (e.g., number of person-hours searching in each survey, number of trap nights, or number of days a camera trap is setup per survey)
+* a site covariate dataset describing differences between sites. We will consider how each variable affects abundance at a site.
 
-```{r loadlibrariesdata}
+```{r loadlibrariesdata, message = FALSE, warning = FALSE}
 # Load libraries
 library(dplyr) # data organization
-library(unmarked) # occupancy models
+library(unmarked) # occupancy and N-mixture models
 library(AICcmodavg) # Goodness-of-fit tests
-library(lme4) # GLMM
-library(DHARMa) # GLMM diagnostics
 library(ggplot2) # plotting
 
 # Here, our data represent the same sites for occupancy models, but with counts at 50 sites (vs occupancy at 100 sites)
 
 # Load covariate data (re-using data from single-season occupancy data)
-survey_effort <- read.csv("data/p_rainbowicus_survey_effort.csv",
+survey_effort <- read.csv("data/example_n-mixture_survey_effort.csv",
                           # First variable ("X") has row.names but not data
                           row.names = "X")
-site_cov <- read.csv("data/p_rainbowicus_site_cov.csv",
+site_cov <- read.csv("data/example_n-mixture_site_cov.csv",
                             # First variable ("X") has row.names but not data
                             row.names = "X")
 
 # Read csv of count detection history (50 sites, 3 visits)
-y <- read.csv("data/p_rainbowicus_observed_counts.csv",
+y <- read.csv("data/example_n-mixture_counts.csv",
               # First variable ("X") has row.names but not data
               row.names = "X")
 
 head(y)
 ```
 
-Before we get to N-mixture models, we will analyze the data in a Generalized Linear Mixed Effects model. We have a response variable (counts of our ficticious species), fixed predictors for surrounding habitat amount, and repeat observations at sites (i.e., a random intercept term for site). Since the response variable is a count, we can model this with a Poisson family (log link).
-
-```{r fitglmm}
-# Re-arrange data to long-form (every count as one row) with all covariates for GLMM
-count_long_data <- y |>
-  mutate(site = 1:nrow(y)) |>
-  pivot_longer(cols = V1:V3,
-               names_to = "survey",
-               values_to = "count") |>
-  mutate(survey = case_when(
-    survey == "V1" ~ 1,
-    survey == "V2" ~ 2 ,
-    survey == "V3" ~ 3
-  )
-  ) |>
-  left_join(site_cov,
-            by = "site")
-
-# Need to account for repeat observations at a site
-
-count_glmer <- glmer(count ~ crop_prop + wetland_prop + (1|site),
-                 family = "poisson",
-                 data = count_long_data,
-                 control = glmerControl(optimizer = "bobyqa", 
-                                        optCtrl = list(maxfun = 2e5)))
-
-# DHaRMA check of residuals
-count_glmer_sim_resid <- simulateResiduals(count_glmer)
-
-# Plot
-plot(count_glmer_sim_resid)
-
-# Test for overdispersion (not overdispersed)
-testDispersion(count_glmer)
-
-# Model summary
-summary(count_glmer)
-
-```
-
-
 ## N-Mixture Models
 
-For modelling abundance (counts of things), N-mixture models are a useful tool to test predictions of what drives variation in abundance while accounting for imperfect detection. They are hierarchical models with sub-models for:
+For modelling abundance and population size without marking individuals and still accounting for imperfect detection, [Royle (2004)](https://doi.org/10.1111/j.0006-341X.2004.00142.x) described N-mixture models. They are hierarchical models with sub-models for:
 
 * The biological process describing the counts. This is essentially a linear model with a log-link, where we can include predictors that affect counts
 * The observation process describing detection probability, which is a linear model with a logit link.
 
-If you're familiar with occupancy models, you can consider N-mixture models as 'cousins' where the biological process models how many individuals there are insteaf of the occupancy probability. Similar to occupancy models, the data use repeat 'visits' to a site where we assume the latent state (true count) does not change. In a future post, we'll show how we can relax this assumption and consider open populations.
+If you're familiar with occupancy models, you can consider N-mixture models as 'cousins' where the biological process models how many individuals there are instead of the occupancy probability. Similar to occupancy models, the data use repeat 'visits' to a site where we assume the latent state (true count) does not change between surveys. In a future post, we'll show how we can relax this assumption and consider open populations.
 
-We will fit N-mixture models with the `unmarked` package and start with an intercept-only model where abundance is the same at each site and detection probability is the same at all surveys. The `unmarked` package uses unmarkedFrame objects to organize the input data, including our repeat count data, site covsariates, and information on survey covariates.
+Model: 
+\begin{align*}
+$$
+N_i \sim \operatorname(\lambda_i)
+$$
+$$
+\log(\lambda_i) =
+\beta_0 + \sum_{k=1}^{K}\beta_k X_{ik}
+$$
+$$
+y_ \mid N_i \sim
+\operatorname(N_i,p_)\\
+$$
+$$
+\operatorname{logit}(p_{ij}) =
+\alpha_0 + \sum_{l=1}^{L} \alpha_l W_{ijl}
+$$
+\end{align*}
+
+We will fit N-mixture models with the `unmarked` package, which uses unmarkedFrame objects to organize the input data, including our repeat count data, site covariates, and observation covariates. We will start with an intercept-only model where abundance is the same at each site and detection probability is the same at all surveys.
 
 ```{r fitnmixturemodels}
 # Setup unmarked frame
@@ -141,17 +121,19 @@ coef(nmixture_m1, type = "det")    # detection
 # Predicted mean abundance with 95% confidence interval
 predict(nmixture_m1, 
         type = "state", 
-        newdata = data.frame(forest = 0, agri = 0))
+        newdata = data.frame(wetland_prop = 0, 
+                             crop_prop = 0))
 
 # Predicted mean detection probability with 95% confidence interval
 predict(nmixture_m1, 
         type = "det", 
-        newdata = data.frame(effort = 0))
+        newdata = data.frame(survey_effort = 0))
 ```
 
-[explain what I did]
+Next, we'll include our covariates for each submodel, and then predict how abundance and detection probability change with covariates. The only adjustments we need to make are:
 
-Next, we'll include our covariates for each submodel, and then predict how abundance and detection probability change with covariates.
+* including covariates in the formulas when we fit the model
+* including the covariates when we predict values using our model (and making sure the names match!).
 
 ```{r nmixtureparttwo}
 
@@ -196,7 +178,7 @@ ggplot(data = wetland_predictions, aes(x = wetland_prop, y = Predicted)) +
   labs(x = "Wetland (proportion)", y = "Predicted abundance per site") +
   theme_classic()
 
-# Predict abundance across a range of agri 
+# Predict abundance across a range of crop_prop
 crop_newdata <- data.frame(crop_prop = seq(min(site_cov$crop_prop), 
                                               max(site_cov$crop_prop), 
                                               length = 100),
@@ -213,7 +195,7 @@ ggplot(data = crop_predictions, aes(x = crop_prop, y = Predicted)) +
   labs(x = "Crop (proportion)", y = "Predicted abundance per site") +
   theme_classic()
 
-# Predict effort effect on detection probability across a range
+# Predict survey effort effect on detection probability across a range
 survey_effort_newdata <- data.frame(survey_effort = seq(min(survey_effort), 
                                           max(survey_effort), 
                                           length = 100))
@@ -232,7 +214,13 @@ ggplot(data = survey_effort_predictions, aes(x = survey_effort, y = Predicted)) 
 
 ```
 
-[explain what I found]
+Based on our coefficients, predictions, and plots:
+
+* There is fairly strong evidence that abundance increased as the amount of surrounding wetland increased.
+* There is very strong evidence that abundance decreased as the amount of surrounding cropland increased.
+* There is very strong evidence that detection probability increased with survey effort.
+
+## Goodness-of-fit
 
 Like any model, we should look at diagnostics and consider how well the model fit the data. For N-mixture models, the goodness-of-fit tests work similarly to those typically used for occupancy models. We can simulate counts based on our model and then compare the distribution to observed data.
 
@@ -242,8 +230,8 @@ Like any model, we should look at diagnostics and consider how well the model fi
 # compares those to observed data (compared chi-square in observed vs simulated data)
 m1_Nmix_gof_boot <- Nmix.gof.test(nmixture_m1,
                                   # Demonstrate with small number of sims, 
-                                  # but then change to large number (e.g. 1000)
-                                  nsim = 100)
+                                  # but then change to large number (e.g. >1000)
+                                  nsim = 500)
 
 # View results
 print(m1_Nmix_gof_boot)
@@ -253,24 +241,27 @@ print(m1_Nmix_gof_boot)
 # compares those to observed data (compared chi-square in observed vs simulated data)
 m2_Nmix_gof_boot <- Nmix.gof.test(nmixture_m2,
                                   # Demonstrate with small number of sims, 
-                                  # but then change to large number (e.g. 1000)
+                                  # but then change to large number (e.g. >1000)
                                   nsim = 500)
 
 # View results
 print(m2_Nmix_gof_boot)
 ```
 
+Looking at the output from the goodness-of-fit tests, there is evidence our simple intercept-only model has overdispersion and lack-of-fit. The second model, which included covaraites for detection and abundance had much better fit because c-hat is close to one and our simulated datasets were similar to our observed data.
+
 ## Wrap-up
 
-Okay, we used observed counts of a species, along with site and survey covariates to model abundance with N-mixture models using `unmarked`. We went over how to fit models, extract coefficients, predictions, plot results, and use bootstrapped simulations for testing goodness-of-fit. 
+We modelled abundance with N-mixture models using the `unmarked` package from observed counts of a species, along with site and survey covariates. We went over fitting models, extracting coefficients and predictions, plotting results, and using bootstrapped simulations for testing goodness-of-fit. 
 
-Modelling abundance of species is challening, but N-mixture models are practical for testing many interesting predictions. In future tutorials, I will cover other approaches to abundance modelling, including General Additive Models and tree-based methods (e.g., random forest).
+Modelling wildlife abundance is challenging, but N-mixture models are practical for testing many interesting predictions. In future tutorials, I will cover other approaches to abundance modelling, including General Additive Models and tree-based methods (e.g., random forest).
 
 ## References
 
-[bioacousticsWorkshop Github repo](https://github.com/jamesepaterson/bioacousticsWorkshop)
+Fiske I, Chandler R (2011). [unmarked: An R Package for Fitting Hierarchical Models of Wildlife Occurrence and Abundance](https://www.jstatsoft.org/v43/i10/). Journal of Statistical Software, 43(10), 1-23.
 
+Kellner KF, Smith AD, Royle JA, Kery M, Belant JL, Chandler RB (2023). [The unmarked R package: Twelve years of advances in occurrence and abundance modelling in ecology](ttps://doi.org/10.1111/2041-210X.14123). Methods in Ecology and Evolution, 14(6), 1408-1415.
 
+Paterson JE (2026) [Mark-recapture workshop Github repo](https://github.com/jamesepaterson/markrecaptureworkshop)
 
-...
-
+Royle JA (2004) [N-mixture models for estimating population size from spatially replicated counts](https://doi.org/10.1111/j.0006-341X.2004.00142.x) Biometrics 60(1): 108-115

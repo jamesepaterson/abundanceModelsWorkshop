@@ -36,7 +36,7 @@ survey_effort <- matrix(nrow = n_sites,
                                       replace = TRUE))
 
 # Save
-write.csv(survey_effort, "data/p_rainbowicus_survey_effort.csv")
+write.csv(survey_effort, "data/example_n-mixture_survey_effort.csv")
 
 # Setup a site covariate dataframe (one row per site, one column per variable)
 site_cov <- data.frame(site = 1:n_sites,
@@ -48,7 +48,7 @@ site_cov <- data.frame(site = 1:n_sites,
                                          sd = 0.15))
 
 # Save
-write.csv(site_cov, "data/p_rainbowicus_site_cov.csv")
+write.csv(site_cov, "data/example_n-mixture_site_cov.csv")
 
 # Parameters for abundance sub-model
 beta0 <- log(8) # Intercept
@@ -90,6 +90,6 @@ for (i in 1:n_sites) {
 
 head(y)
 
-write.csv(y, "data/p_rainbowicus_observed_counts.csv")
+write.csv(y, "data/example_n-mixture_counts.csv")
 
 ## END
