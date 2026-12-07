@@ -1,6 +1,6 @@
 ## ---------------------------
 ##
-## Script name: 01_abundanceN-mixture.R 
+## Script name: 01_N-mixture.R 
 ##
 ## Purpose of script: GLM and N-mixture models of abundance in R
 ##
@@ -21,8 +21,6 @@
 library(dplyr) # data organization
 library(unmarked) # occupancy and N-mixture models
 library(AICcmodavg) # Goodness-of-fit tests
-library(lme4) # GLMM
-library(DHARMa) # GLMM diagnostics
 library(ggplot2) # plotting
 
 # Here, our data represent the same sites for occupancy models, but with counts at 50 sites (vs occupancy at 100 sites)
@@ -68,13 +66,13 @@ coef(nmixture_m1, type = "det")    # detection
 # Predicted mean abundance with 95% confidence interval
 predict(nmixture_m1, 
         type = "state", 
-        newdata = data.frame(wetland_prop = 0, 
-                             crop_prop = 0))
+        newdata = data.frame(wetland_prop = mean(site_cov$wetland_prop), 
+                             crop_prop = mean(site_cov$crop_prop)))
 
 # Predicted mean detection probability with 95% confidence interval
 predict(nmixture_m1, 
         type = "det", 
-        newdata = data.frame(survey_effort = 0))
+        newdata = data.frame(survey_effort = mean(as.matrix(survey_effort))))
 
 
 ##### 3. Fit N-mixture model with covariates ----------------------------------
@@ -82,7 +80,7 @@ predict(nmixture_m1,
 # Fit model with covariates
 nmixture_m2 <- pcount(~ survey_effort # First formula is detection
                       ~ wetland_prop + crop_prop, # Second formula is state (i.e., abundance). No "," separating the formulas
-                      K = 100, # Upper indect integration; higher = slower but should be higher than maximum observed count
+                      K = 100, # Upper index of integration; higher = slower but should be higher than maximum observed count
                       data = nmixture_unmarkedFrame) # data is an unmarkedFramePCount object (not a dataframe)
 
 # Summary of model
@@ -107,7 +105,7 @@ predict(nmixture_m2,
 wetland_newdata <- data.frame(wetland_prop = seq(min(site_cov$wetland_prop), 
                                                  max(site_cov$wetland_prop), 
                                                  length = 100),
-                              crop_prop = 0)
+                              crop_prop = mean(site_cov$crop_prop))
 wetland_predictions <- wetland_newdata |>
   cbind(predict(nmixture_m2, 
                 type = "state", 
@@ -118,13 +116,15 @@ ggplot(data = wetland_predictions, aes(x = wetland_prop, y = Predicted)) +
   geom_ribbon(aes(ymin = lower, ymax = upper), fill = "lightgray", alpha = 0.5) +
   stat_smooth(col = "black", method = "loess", formula = 'y ~ x', se = FALSE) +
   labs(x = "Wetland (proportion)", y = "Predicted abundance per site") +
+  scale_y_continuous(breaks = seq(0, 14, by = 2),
+                     limits = c(0, 15)) +
   theme_classic()
 
 # Predict abundance across a range of crop_prop
 crop_newdata <- data.frame(crop_prop = seq(min(site_cov$crop_prop), 
                                            max(site_cov$crop_prop), 
                                            length = 100),
-                           wetland_prop = 0)
+                           wetland_prop = mean(site_cov$wetland_prop))
 crop_predictions <- crop_newdata |>
   cbind(predict(nmixture_m2, 
                 type = "state", 
@@ -135,6 +135,8 @@ ggplot(data = crop_predictions, aes(x = crop_prop, y = Predicted)) +
   geom_ribbon(aes(ymin = lower, ymax = upper), fill = "lightgray", alpha = 0.5) +
   stat_smooth(col = "black", method = "loess", formula = 'y ~ x') +
   labs(x = "Crop (proportion)", y = "Predicted abundance per site") +
+  scale_y_continuous(breaks = seq(0, 20, by = 2),
+                     limits = c(0, 20)) +
   theme_classic()
 
 # Predict survey effort effect on detection probability across a range
