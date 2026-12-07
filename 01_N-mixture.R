@@ -75,7 +75,6 @@ predict(nmixture_m1,
         type = "det", 
         newdata = data.frame(survey_effort = mean(as.matrix(survey_effort))))
 
-
 ##### 3. Fit N-mixture model with covariates ----------------------------------
 
 # Fit model with covariates
