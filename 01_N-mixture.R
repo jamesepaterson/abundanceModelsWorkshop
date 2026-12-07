@@ -13,7 +13,8 @@
 # Outline
 # 1. Load/simulate data
 # 2. Fit N-mixture models
-# 3. Goodness-of-fit tests for N-mixture models
+# 3. Fit N-mixture model with covariates
+# 4. Goodness-of-fit tests for N-mixture models
 
 ##### 1. Load libraries and data ---------------------------------------------------------------
 
