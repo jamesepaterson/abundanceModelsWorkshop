@@ -51,3 +51,4 @@ rsconnect/
 # rmd outputs and yaml header/footer
 *.html
 *.Rmd
+.DS_Store
